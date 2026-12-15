@@ -12,7 +12,7 @@ def test_upload_txt_file() -> None:
         UPLOAD_URL,
         files={"file": ("notes.txt", b"Hello world", "text/plain")},
     )
-
+    assert response.json()["text_length"] == 11
     assert response.status_code == 200
     assert response.json()["filename"] == "notes.txt"
 
@@ -30,6 +30,14 @@ def test_empty_file() -> None:
     response = client.post(
         UPLOAD_URL,
         files={"file": ("empty.txt", b"", "text/plain")},
+    )
+
+    assert response.status_code == 400
+
+def test_whitespace_only_file() -> None:
+    response = client.post(
+        UPLOAD_URL,
+        files={"file": ("empty.txt", b"   \n  ", "text/plain")},
     )
 
     assert response.status_code == 400
