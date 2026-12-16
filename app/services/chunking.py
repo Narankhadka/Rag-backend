@@ -1,6 +1,5 @@
 
-
-SEPARATORS = ( "\n\n", "\n", " ", " ")
+SEPARATORS = ("\n\n", "\n", ". ", " ")
 
 
 

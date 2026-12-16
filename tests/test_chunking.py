@@ -122,3 +122,9 @@ def test_recursive_invalid_chunk_size() -> None:
             chunk_size=0,
             overlap=0,
         )
+def test_recursive_chunking_prioritizes_sentence_over_space() -> None:
+    text = "Ram reads. Sita sings."
+
+    chunks = recursive_chunking(text, chunk_size=16, overlap=0)
+
+    assert chunks == ["Ram reads.", "Sita sings."]
