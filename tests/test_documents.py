@@ -1,9 +1,31 @@
 import pymupdf
 from fastapi.testclient import TestClient
 
+from collections.abc import Iterator
+from types import SimpleNamespace
+from unittest.mock import patch
+from uuid import uuid4
+
+import pytest
+from qdrant_client import AsyncQdrantClient
+
 from app.main import app
 
-client = TestClient(app)
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    with (
+        patch(
+            "app.main.AsyncQdrantClient",
+            return_value=AsyncQdrantClient(location=":memory:"),
+        ),
+        patch("app.api.document.session_factory"),
+        patch(
+            "app.api.document.ingest_document",
+            return_value=SimpleNamespace(id=uuid4(), status="ready"),
+        ),
+        TestClient(app) as test_client,
+    ):
+        yield test_client
 
 UPLOAD_URL = "/api/documents/upload"
 
@@ -25,7 +47,7 @@ def create_test_pdf(text: str, *, protected: bool = False) -> bytes:
         return doc.tobytes()
 
 
-def test_upload_txt_file() -> None:
+def test_upload_txt_file(client: TestClient) -> None:
     response = client.post(
         UPLOAD_URL,
         files={"file": ("notes.txt", b"Hello world", "text/plain")},
@@ -38,7 +60,7 @@ def test_upload_txt_file() -> None:
     assert response.json()["chunk_count"] == 1
 
 
-def test_unsupported_file_type() -> None:
+def test_unsupported_file_type(client: TestClient) -> None:
     response = client.post(
         UPLOAD_URL,
         files={"file": ("photo.jpg", b"image data", "image/jpeg")},
@@ -47,7 +69,7 @@ def test_unsupported_file_type() -> None:
     assert response.status_code == 415
 
 
-def test_empty_file() -> None:
+def test_empty_file(client: TestClient) -> None:
     response = client.post(
         UPLOAD_URL,
         files={"file": ("empty.txt", b"", "text/plain")},
@@ -56,7 +78,7 @@ def test_empty_file() -> None:
     assert response.status_code == 400
 
 
-def test_whitespace_only_file() -> None:
+def test_whitespace_only_file(client: TestClient) -> None:
     response = client.post(
         UPLOAD_URL,
         files={"file": ("empty.txt", b"   \n  ", "text/plain")},
@@ -65,7 +87,7 @@ def test_whitespace_only_file() -> None:
     assert response.status_code == 400
 
 
-def test_upload_pdf_file() -> None:
+def test_upload_pdf_file(client: TestClient) -> None:
     content = create_test_pdf("Hello PDF")
 
     response = client.post(
@@ -78,7 +100,7 @@ def test_upload_pdf_file() -> None:
     assert response.json()["text_length"] == 9
 
 
-def test_invalid_pdf() -> None:
+def test_invalid_pdf(client: TestClient) -> None:
     response = client.post(
         UPLOAD_URL,
         files={"file": ("fake.pdf", b"not a pdf", "application/pdf")},
@@ -87,7 +109,7 @@ def test_invalid_pdf() -> None:
     assert response.status_code == 400
 
 
-def test_blank_pdf() -> None:
+def test_blank_pdf(client: TestClient) -> None:
     content = create_test_pdf("")
 
     response = client.post(
@@ -98,7 +120,7 @@ def test_blank_pdf() -> None:
     assert response.status_code == 400
 
 
-def test_password_protected_pdf() -> None:
+def test_password_protected_pdf(client: TestClient) -> None:
     content = create_test_pdf("Secret document", protected=True)
 
     response = client.post(
@@ -109,7 +131,7 @@ def test_password_protected_pdf() -> None:
     assert response.status_code == 400
 
 
-def test_upload_fixed_strategy() -> None:
+def test_upload_fixed_strategy(client: TestClient) -> None:
     content = b"A" * 300 + b"\n\n" + b"B" * 500
 
     response = client.post(
@@ -122,7 +144,7 @@ def test_upload_fixed_strategy() -> None:
     assert response.json()["strategy"] == "fixed"
     assert response.json()["chunk_count"] == 2
 
-def test_upload_recursive_strategy() -> None:
+def test_upload_recursive_strategy(client: TestClient) -> None:
     content = b"A" * 300 + b"\n\n" + b"B" * 500
 
     response = client.post(
@@ -135,7 +157,7 @@ def test_upload_recursive_strategy() -> None:
     assert response.json()["strategy"] == "recursive"
     assert response.json()["chunk_count"] == 3
 
-def test_upload_invalid_strategy() -> None:
+def test_upload_invalid_strategy(client: TestClient) -> None:
     response = client.post(
         UPLOAD_URL,
         files={"file": ("notes.txt", b"Hello world", "text/plain")},

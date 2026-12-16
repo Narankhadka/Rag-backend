@@ -1,5 +1,11 @@
 from pathlib import Path
 
+from fastapi import Request
+
+from app.database import session_factory
+
+from app.services.ingestion import ingest_document
+
 from typing import Annotated, Literal
 
 from fastapi import APIRouter,Form, HTTPException, UploadFile, status
@@ -22,6 +28,7 @@ def is_supported_file(filename: str | None) -> bool:
 
 @router.post("/documents/upload")
 async def upload_document(
+    request: Request,
     file: UploadFile,
     strategy: Annotated[Literal["fixed", "recursive"], Form()] = "fixed",
 )-> dict[str, str | int | None]:
@@ -56,10 +63,22 @@ async def upload_document(
     else:
         chunks = await to_thread.run_sync(recursive_chunking, text)
 
+    async with session_factory.begin() as session:
+        document = await ingest_document(
+            session=session,
+            client=request.app.state.qdrant,
+            filename=file.filename or "",
+            file_type=extension,
+            strategy=strategy,
+            chunks=chunks,
+        )
+
     return {
         "filename": file.filename,
         "content_type": file.content_type,
         "text_length": len(text),
         "strategy": strategy,
         "chunk_count": len(chunks),
+        "document_id": str(document.id),
+        "status": document.status,
     }
