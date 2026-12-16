@@ -34,6 +34,8 @@ def test_upload_txt_file() -> None:
     assert response.status_code == 200
     assert response.json()["filename"] == "notes.txt"
     assert response.json()["text_length"] == 11
+    assert response.json()["strategy"] == "fixed"
+    assert response.json()["chunk_count"] == 1
 
 
 def test_unsupported_file_type() -> None:
@@ -105,3 +107,39 @@ def test_password_protected_pdf() -> None:
     )
 
     assert response.status_code == 400
+
+
+def test_upload_fixed_strategy() -> None:
+    content = b"A" * 300 + b"\n\n" + b"B" * 500
+
+    response = client.post(
+        UPLOAD_URL,
+        files={"file": ("notes.txt", content, "text/plain")},
+        data={"strategy": "fixed"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["strategy"] == "fixed"
+    assert response.json()["chunk_count"] == 2
+
+def test_upload_recursive_strategy() -> None:
+    content = b"A" * 300 + b"\n\n" + b"B" * 500
+
+    response = client.post(
+        UPLOAD_URL,
+        files={"file": ("notes.txt", content, "text/plain")},
+        data={"strategy": "recursive"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["strategy"] == "recursive"
+    assert response.json()["chunk_count"] == 3
+
+def test_upload_invalid_strategy() -> None:
+    response = client.post(
+        UPLOAD_URL,
+        files={"file": ("notes.txt", b"Hello world", "text/plain")},
+        data={"strategy": "random"},
+    )
+
+    assert response.status_code == 422

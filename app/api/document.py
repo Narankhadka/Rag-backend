@@ -1,10 +1,13 @@
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, UploadFile, status
+from typing import Annotated, Literal
+
+from fastapi import APIRouter,Form, HTTPException, UploadFile, status
 
 from app.services.text_extraction import extract_txt , extract_pdf
+from app.services.chunking import fixed_size_chunking , recursive_chunking
 
-from anyio import to_process
+from anyio import to_process, to_thread
 
 
 router = APIRouter()
@@ -18,7 +21,11 @@ def is_supported_file(filename: str | None) -> bool:
     return Path(filename or "").suffix.lower() in ALLOWED_EXTENSIONS
 
 @router.post("/documents/upload")
-async def upload_document(file: UploadFile) -> dict[str, str | int | None]:
+async def upload_document(
+    file: UploadFile,
+    strategy: Annotated[Literal["fixed", "recursive"], Form()] = "fixed",
+)-> dict[str, str | int | None]:
+
     extension = Path(file.filename or "").suffix.lower()
     if extension not in ALLOWED_EXTENSIONS:
         raise HTTPException(
@@ -44,8 +51,15 @@ async def upload_document(file: UploadFile) -> dict[str, str | int | None]:
             detail=str(exc),
         ) from exc
 
+    if strategy == "fixed":
+        chunks = await to_thread.run_sync(fixed_size_chunking, text)
+    else:
+        chunks = await to_thread.run_sync(recursive_chunking, text)
+
     return {
         "filename": file.filename,
         "content_type": file.content_type,
         "text_length": len(text),
+        "strategy": strategy,
+        "chunk_count": len(chunks),
     }
