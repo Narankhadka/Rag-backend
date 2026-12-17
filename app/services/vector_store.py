@@ -48,8 +48,24 @@ async def search_chunks(
     client: AsyncQdrantClient,
     query_vector: list[float],
     top_k: int = 3,
+    document_ids: list[str] | None = None,
 ) -> list[models.ScoredPoint]:
+    scope = None
+    if document_ids is not None:
+        if not document_ids:
+            return []
+
+        scope = models.Filter(
+            must=[
+                models.FieldCondition(
+                    key="document_id",
+                    match=models.MatchAny(any=document_ids),
+                )
+            ]
+        )
+
     results = await client.query_points(
+        query_filter=scope,
         collection_name=COLLECTION_NAME,
         query=query_vector,
         limit=top_k,

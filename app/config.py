@@ -4,6 +4,10 @@ from sqlalchemy import URL
 
 
 class Settings(BaseSettings):
+    redis_url: str = "redis://127.0.0.1:6379/0"
+    ollama_url: str = "http://127.0.0.1:11434"
+    chat_model: str = "qwen3:4b-instruct-2507-q4_K_M"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

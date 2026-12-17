@@ -1,4 +1,9 @@
 services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:6379:6379"
+
   qdrant:
     image: qdrant/qdrant:v1.16.3
     ports:
